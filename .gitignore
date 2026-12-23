@@ -1,0 +1,26 @@
+# Editor files
+.vscode/
+*.code-workspace
+
+# Local Python and test files
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Source files, replay deliveries and logs
+/data/
+/artifacts/
+*.xlsx
+*.zip
+*.csv
+*.parquet
+/logs/
+
+# Local environment and dbt output
+.env
+.env.*
+!.env.example
+profiles.yml
+/target/
+/dbt_packages/
