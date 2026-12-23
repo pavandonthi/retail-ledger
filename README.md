@@ -65,3 +65,22 @@ Run the database integration tests with the service running. Each test rolls bac
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p postgres_integration.py -v
 ```
+
+## Build the staging view
+
+Run this after installing the [overlap views](docs/source-contract.md#reconcile-the-december-2010-overlap) and setting up the loader environment.
+
+```powershell
+uv --no-config pip install --default-index https://pypi.org/simple --python .venv/Scripts/python.exe dbt-core==1.11.17 dbt-postgres==1.10.2
+.\.venv\Scripts\python.exe run_dbt.py
+```
+
+The runner uses a temporary profile based on `profiles.yml.example` and passes the local database password from `.env` through a dbt secret environment variable. The build reads the loaded canonical lines and creates `staging.stg_invoice_lines`. It checks row counts, signed GBP totals and missing line amounts. Treat a failed build as a stop signal before using the view downstream.
+
+PostgreSQL already enforces types at ingestion. The model preserves the input values as text alongside the parsed fields, error flags and source coordinates. An isolated fixture exercises malformed text that the raw tables would reject.
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p dbt_integration.py
+```
+
+The fixture expects a clean build followed by two dbt test failures for invalid input. The Python test checks the failure names and affected rows, then removes its temporary schema.
