@@ -26,7 +26,41 @@ class StagingTest(TestCase):
                     ('fixture', 'First', 2, 'C001', '001A', NULL, NULL,
                      'France', '-2', '1.235', '2010-12-03 14:30')
                 """)
+                db.execute("""
+                    INSERT INTO canonical_invoice_lines
+                    SELECT 'fixture', 'First', line, invoice, code, NULL, NULL,
+                           'France', units, price, '2010-12-03'
+                    FROM (VALUES
+                        (5, '001', '00123A', '2', '1.235'),
+                        (6, '002', '00123A', '-1', '0'),
+                        (7, 'C003', 'AMAZONFEE', '-1', '10'),
+                        (8, '004', 'BANK CHARGES', '1', '5'),
+                        (9, 'A005', 'B', '1', '-5'),
+                        (10, '006', 'UNKNOWN', '1', '1'),
+                        (11, '007', 'POST', '1', '2'),
+                        (12, 'C008', '00123A', '1', '2'),
+                        (13, '009', '00123A', '-1', '2'),
+                        (14, '010', 'm', '1', '2')
+                    ) AS fixture(line, invoice, code, units, price)
+                """)
                 self.assertEqual(build(schema), 0)
+                postings = db.execute("""
+                    SELECT excel_row, posting_type, code_category, is_cancellation
+                    FROM stg_postings ORDER BY excel_row
+                """).fetchall()
+                self.assertEqual(postings, [
+                    (2, "cancellation", "unclassified", True),
+                    (5, "sale", "merchandise", False),
+                    (6, "negative_stock_movement", "merchandise", False),
+                    (7, "cancellation", "fee", True),
+                    (8, "fee", "fee", False),
+                    (9, "administrative_adjustment", "administrative_adjustment", False),
+                    (10, "unclassified", "unclassified", False),
+                    (11, "postage", "postage", False),
+                    (12, "cancellation", "merchandise", True),
+                    (13, "unclassified", "merchandise", False),
+                    (14, "manual", "manual", False),
+                ])
                 db.execute("""
                     INSERT INTO canonical_invoice_lines VALUES
                     ('fixture', 'Second', 3, '002', '001A', NULL, NULL,

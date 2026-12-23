@@ -61,3 +61,11 @@ ORDER BY delivery_date;
 ```
 
 With the full window loaded, 45,046 raw lines reconcile to 22,523 pairs and zero unmatched occurrences. Keeping one side of each pair excludes £377,488.45 from the raw signed total. The 22,523 retained lines include 321 repeat occurrences that a global DISTINCT would discard.
+
+## Posting classification
+
+The dbt view `staging.stg_postings` adds a stock-code category, a cancellation flag and a posting type to each staged line. The code lookup in `models/posting_codes.sql` covers reviewed exceptions such as postage, commissions, manual entries and the night light sold under DCGS0076. Gift voucher codes have a separate pattern. Five digits followed by optional letters are treated as likely merchandise. Other unfamiliar codes stay unclassified for review.
+
+Invalid fields take priority, followed by C-prefixed cancellations and A-prefixed administrative adjustments. A cancelled fee therefore keeps its fee category. The cancellation flag alone cannot establish a physical return.
+
+For merchandise, positive units at a positive price are sales. Negative units at zero price are flagged as stock movements. Other zero-price lines remain visible separately. Unexplained signs stay unclassified. The reconciliation test compares each source key and signed amount before and after classification.
