@@ -46,3 +46,20 @@ docker compose exec postgres psql -U retail_admin -d retail_ledger -c '\dn'
 The service binds to 127.0.0.1 on port 55432 by default. The health check connects over TCP and checks for the raw, staging and marts schemas. The image runs the initialization SQL only when the data volume is empty. The initial password also belongs to that volume.
 
 Use `docker compose down` to stop the service and keep the data. To reset this project's local database, run `docker compose down --volumes` and then start it again. Resetting deletes all database contents in the Compose volume.
+
+## Load one delivery
+
+Start the local database and use the same checkout and virtual environment as above. The loader reads the password and optional host port from the checkout's ignored `.env`.
+
+```powershell
+uv --no-config pip install --default-index https://pypi.org/simple --python .venv/Scripts/python.exe "psycopg[binary]==3.3.11" python-dotenv==1.2.4
+.\.venv\Scripts\python.exe load_delivery.py --deliveries C:/data/retail-daily --date 2010-12-03
+```
+
+The loader creates the raw tables on first use, including on an existing PostgreSQL volume. Each date runs in one transaction. PostgreSQL receives the CSV through COPY into a temporary table. The loader checks the bytes sent against the manifest checksum and verifies row count, signed GBP and invoice dates before committing. Empty days get a delivery record with zero lines. An already loaded date or source row causes the transaction to fail.
+
+Run the database integration tests with the service running. Each test rolls back its fixture data.
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p postgres_integration.py -v
+```
