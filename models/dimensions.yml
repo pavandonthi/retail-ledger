@@ -1,0 +1,12 @@
+version: 2
+models:
+  - name: dim_date
+    description: One day per calendar date between the earliest and latest loaded posting.
+    columns:
+      - name: calendar_date
+        data_tests: [unique, not_null]
+  - name: dim_customer
+    description: One member per observed customer ID plus a shared unknown member for reporting.
+    columns:
+      - name: customer_key
+        data_tests: [unique, not_null]

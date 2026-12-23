@@ -43,7 +43,31 @@ class StagingTest(TestCase):
                         (14, '010', 'm', '1', '2')
                     ) AS fixture(line, invoice, code, units, price)
                 """)
+                db.execute("""
+                    UPDATE canonical_invoice_lines
+                    SET customer_id = CASE
+                        WHEN excel_row IN (5, 6) THEN '0007'
+                        WHEN excel_row = 7 THEN 'unknown'
+                        WHEN excel_row = 8 THEN '  '
+                    END
+                """)
+                db.execute("UPDATE canonical_invoice_lines SET invoice_date = '2010-12-05' WHERE excel_row = 5")
                 self.assertEqual(build(schema), 0)
+                self.assertEqual(db.execute("""
+                    SELECT customer_key, is_unknown FROM dim_customer ORDER BY customer_key
+                """).fetchall(), [("customer:0007", False), ("customer:unknown", False), ("unknown", True)])
+                self.assertEqual(db.execute("""
+                    SELECT count(*), bool_and(is_weekend) FILTER (WHERE calendar_date = '2010-12-04')
+                    FROM dim_date
+                """).fetchone(), (3, True))
+                self.assertEqual(db.execute("""
+                    SELECT count(*), count(*) FILTER (WHERE c.is_unknown),
+                           sum(p.signed_gbp) = (SELECT sum(signed_gbp) FROM stg_postings)
+                    FROM stg_postings p
+                    JOIN dim_date d ON d.calendar_date = p.invoice_date::date
+                    JOIN dim_customer c ON c.customer_key =
+                        coalesce('customer:' || nullif(trim(p.customer_id), ''), 'unknown')
+                """).fetchone(), (11, 8, True))
                 postings = db.execute("""
                     SELECT excel_row, posting_type, code_category, is_cancellation
                     FROM stg_postings ORDER BY excel_row
