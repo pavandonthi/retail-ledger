@@ -37,3 +37,27 @@ uv --no-config pip install --default-index https://pypi.org/simple --python .ven
 The check compares archive bytes before opening the ZIP, then validates the workbook fingerprint, worksheet names, exact ordered headers and physical data-row counts. A changed input requires explicit review before updating the contract.
 
 The Python reader, `source_workbook.iter_source_rows`, yields typed records in worksheet order. Each record carries the workbook fingerprint, exact sheet name and one-based Excel row number. Blank rows leave gaps in the row numbers and repeated lines remain separate. The reader keeps the compressed workbook in memory and streams its worksheet rows without collecting the records.
+
+## Reconcile the December 2010 overlap
+
+After loading the deliveries for 1–9 December 2010, install the views from PowerShell.
+
+```powershell
+Get-Content -Raw postgres/sheet_overlap.sql | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U retail_admin -d retail_ledger
+```
+
+The two worksheets share eight active dates. Within this window, the first occurrence of an exact invoice line on one sheet pairs with the first on the other sheet, the second with the second, and so on. Excel row number determines occurrence order. Matching uses all eight source fields within one workbook, including matching nulls.
+
+For this snapshot we treat paired entries as copies of the same posting. This is an assumption because the retailer supplied no line ID. `staging.canonical_invoice_lines` keeps the first sheet's copy and every surplus occurrence. All original rows remain in `raw.invoice_lines`. The audit view shows the Excel row numbers on each sheet. A missing row number indicates an unmatched occurrence.
+
+```sql
+SELECT delivery_date,
+       count(*) FILTER (WHERE first_sheet_row IS NOT NULL AND second_sheet_row IS NOT NULL) AS pairs,
+       count(*) FILTER (WHERE first_sheet_row IS NULL OR second_sheet_row IS NULL) AS unmatched,
+       sum(signed_gbp) FILTER (WHERE first_sheet_row IS NOT NULL AND second_sheet_row IS NOT NULL) AS excluded_gbp
+FROM staging.sheet_overlap
+GROUP BY delivery_date
+ORDER BY delivery_date;
+```
+
+With the full window loaded, 45,046 raw lines reconcile to 22,523 pairs and zero unmatched occurrences. Keeping one side of each pair excludes £377,488.45 from the raw signed total. The 22,523 retained lines include 321 repeat occurrences that a global DISTINCT would discard.
