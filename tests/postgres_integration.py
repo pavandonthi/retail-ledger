@@ -114,3 +114,47 @@ class LoadTests(TestCase):
         self.assertEqual(load_day(self.db, self.directory, self.day), 0)
         self.assertIsNone(load_day(self.db, self.directory, self.day))
         self.assertEqual(self.outcomes(), ["loaded", "skipped"])
+
+class OverlapTests(TestCase):
+    def test_only_exact_cross_sheet_occurrences_are_suppressed(self):
+        with connect() as db, db.transaction(force_rollback=True):
+            db.execute(SCHEMA.read_text(encoding="utf-8"))
+            db.execute((SCHEMA.parent / "sheet_overlap.sql").read_text(encoding="utf-8"))
+            db.execute("""
+                INSERT INTO raw.deliveries
+                    (delivery_date, batch_version, replay_sequence, simulated_received_at,
+                     row_count, signed_gbp)
+                VALUES ('2010-12-01', 1, 1, now(), 0, 0), ('2010-12-10', 1, 2, now(), 0, 0)
+                ON CONFLICT DO NOTHING
+            """)
+            db.execute("""
+                INSERT INTO raw.invoice_lines
+                    (workbook_sha256, sheet_name, excel_row, invoice, stock_code,
+                     description, quantity, invoice_date, price, customer_id, country)
+                SELECT book, sheet, line, 'C001', '001A', NULL, -1, stamp::timestamp,
+                       price, NULL, 'France'
+                FROM (VALUES
+                    ('fixture-a', 'Year 2009-2010', 2, '2010-12-01', 1.235),
+                    ('fixture-a', 'Year 2009-2010', 3, '2010-12-01', 1.235),
+                    ('fixture-a', 'Year 2010-2011', 4, '2010-12-01', 1.235),
+                    ('fixture-a', 'Year 2010-2011', 5, '2010-12-01', 1.235),
+                    ('fixture-a', 'Year 2010-2011', 6, '2010-12-01', 1.235),
+                    ('fixture-a', 'Year 2010-2011', 7, '2010-12-01', 1.236),
+                    ('fixture-b', 'Year 2009-2010', 8, '2010-12-01', 1.235),
+                    ('fixture-a', 'Year 2009-2010', 9, '2010-12-10', 1.235),
+                    ('fixture-a', 'Year 2010-2011', 10, '2010-12-10', 1.235)
+                ) AS sample(book, sheet, line, stamp, price)
+            """)
+            pairs = db.execute("""
+                SELECT first_sheet_row, second_sheet_row, signed_gbp
+                FROM staging.sheet_overlap
+                WHERE workbook_sha256 = 'fixture-a'
+                  AND first_sheet_row IS NOT NULL AND second_sheet_row IS NOT NULL
+                ORDER BY occurrence
+            """).fetchall()
+            self.assertEqual(pairs, [(2, 4, Decimal("-1.235")), (3, 5, Decimal("-1.235"))])
+            retained = db.execute("""
+                SELECT excel_row FROM staging.canonical_invoice_lines
+                WHERE workbook_sha256 IN ('fixture-a', 'fixture-b') ORDER BY excel_row
+            """).fetchall()
+            self.assertEqual([row[0] for row in retained], [2, 3, 6, 7, 8, 9, 10])
