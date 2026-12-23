@@ -35,3 +35,5 @@ uv --no-config pip install --default-index https://pypi.org/simple --python .ven
 ```
 
 The check compares archive bytes before opening the ZIP, then validates the workbook fingerprint, worksheet names, exact ordered headers and physical data-row counts. A changed input requires explicit review before updating the contract.
+
+The Python reader, `source_workbook.iter_source_rows`, yields typed records in worksheet order. Each record carries the workbook fingerprint, exact sheet name and one-based Excel row number. Blank rows leave gaps in the row numbers and repeated lines remain separate. The reader keeps the compressed workbook in memory and streams its worksheet rows without collecting the records.
