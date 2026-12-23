@@ -1,0 +1,7 @@
+BEGIN;
+
+CREATE SCHEMA raw;
+CREATE SCHEMA staging;
+CREATE SCHEMA marts;
+
+COMMIT;
