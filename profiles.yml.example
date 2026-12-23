@@ -1,0 +1,12 @@
+retail_ledger:
+  target: local
+  outputs:
+    local:
+      type: postgres
+      host: 127.0.0.1
+      port: "{{ env_var('RETAIL_POSTGRES_PORT', '55432') | int }}"
+      user: retail_admin
+      password: "{{ env_var('DBT_ENV_SECRET_RETAIL_PASSWORD') }}"
+      dbname: retail_ledger
+      schema: "{{ env_var('RETAIL_DBT_SCHEMA', 'staging') }}"
+      threads: 2

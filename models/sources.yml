@@ -1,0 +1,6 @@
+version: 2
+sources:
+  - name: retail
+    schema: "{{ target.schema }}"
+    tables:
+      - name: canonical_invoice_lines
