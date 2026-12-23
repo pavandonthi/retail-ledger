@@ -52,7 +52,29 @@ class StagingTest(TestCase):
                     END
                 """)
                 db.execute("UPDATE canonical_invoice_lines SET invoice_date = '2010-12-05' WHERE excel_row = 5")
+                db.execute("""
+                    UPDATE canonical_invoice_lines
+                    SET description = CASE excel_row
+                            WHEN 5 THEN 'New label' WHEN 6 THEN 'Old label'
+                            WHEN 12 THEN 'Other label' ELSE '  ' END,
+                        country = CASE WHEN excel_row = 5 THEN 'Belgium' ELSE 'France' END,
+                        invoice_date = CASE WHEN excel_row = 13 THEN '2010-12-05 14:00'
+                                            ELSE invoice_date END
+                """)
                 self.assertEqual(build(schema), 0)
+                self.assertEqual(db.execute("""
+                    SELECT p.description, c.country, d.display_label, d.excel_row
+                    FROM stg_postings p
+                    JOIN dim_product d USING (stock_code)
+                    JOIN dim_country c USING (country)
+                    WHERE p.customer_id = '0007' ORDER BY p.excel_row
+                """).fetchall(), [
+                    ("New label", "Belgium", "New label", 5),
+                    ("Old label", "France", "New label", 5),
+                ])
+                self.assertEqual(db.execute("""
+                    SELECT display_label, uses_stock_code FROM dim_product WHERE stock_code = 'POST'
+                """).fetchone(), ("POST", True))
                 self.assertEqual(db.execute("""
                     SELECT customer_key, is_unknown FROM dim_customer ORDER BY customer_key
                 """).fetchall(), [("customer:0007", False), ("customer:unknown", False), ("unknown", True)])
