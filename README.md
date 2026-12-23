@@ -33,3 +33,16 @@ The directory appears after the complete workbook has been processed. Existing d
 The command checks the calendar and each selected file's SHA-256 before printing a CSV schedule. It carries forward the manifest totals. The example range includes 4 December, an empty day with no file. A missing file for a populated day stops the replay.
 
 Sequence numbers start at 1 on the first day of the full manifest, including empty days. The initial deliveries use batch version 1. Simulated receipt is midnight UTC the next day. Invoice timestamps keep their original values. Running the same dates again reads the existing deliveries and produces the same schedule.
+
+## Local PostgreSQL
+
+Run these commands from the checkout in a shell with Docker Compose v2. Create a local `.env` file with `RETAIL_POSTGRES_PASSWORD` set to a unique, randomly generated password. Git ignores this file. To use a different local port, set `RETAIL_POSTGRES_PORT` there too.
+
+```sh
+docker compose up -d --wait postgres
+docker compose exec postgres psql -U retail_admin -d retail_ledger -c '\dn'
+```
+
+The service binds to 127.0.0.1 on port 55432 by default. The health check connects over TCP and checks for the raw, staging and marts schemas. The image runs the initialization SQL only when the data volume is empty. The initial password also belongs to that volume.
+
+Use `docker compose down` to stop the service and keep the data. To reset this project's local database, run `docker compose down --volumes` and then start it again. Resetting deletes all database contents in the Compose volume.
