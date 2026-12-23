@@ -1,15 +1,18 @@
 """Integration checks against the local warehouse, rolled back after each test."""
 
 import csv
-from datetime import datetime
+from dataclasses import replace
+from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
+from psycopg.errors import UniqueViolation
+
 from build_deliveries import write_deliveries
-from load_delivery import SCHEMA, connect, load_day
+from load_delivery import DeliveryConflict, SCHEMA, connect, load_day
 from source_workbook import SourceRow
 
 
@@ -70,3 +73,44 @@ class LoadTests(TestCase):
             load_day(self.db, self.directory, self.day)
         self.assert_empty()
         self.assertEqual(load_day(self.db, self.directory, self.day), 1)
+
+        self.assertEqual(self.outcomes(), ["failed", "loaded"])
+
+    def outcomes(self):
+        rows = self.db.execute(
+            "SELECT outcome FROM raw.delivery_attempts WHERE delivery_date = %s "
+            "ORDER BY attempt_id", (self.day,)
+        )
+        return [row[0] for row in rows]
+
+    def test_identical_replay_skips_and_changed_payload_conflicts(self):
+        self.assertEqual(load_day(self.db, self.directory, self.day), 1)
+        self.assertIsNone(load_day(self.db, self.directory, self.day))
+        other = self.directory.parent / "changed"
+        write_deliveries([replace(self.row, invoice="002")], other)
+        with self.assertRaises(DeliveryConflict):
+            load_day(self.db, other, self.day)
+        self.assertEqual(self.outcomes(), ["loaded", "skipped", "conflict"])
+        lines = self.db.execute(
+            "SELECT invoice FROM raw.invoice_lines WHERE delivery_date = %s", (self.day,)
+        ).fetchall()
+        self.assertEqual(lines, [("001",)])
+
+    def test_source_key_cannot_be_reused_on_another_date(self):
+        load_day(self.db, self.directory, self.day)
+        self.day += timedelta(days=1)
+        other = self.directory.parent / "shifted"
+        write_deliveries([replace(self.row, invoice_date=datetime(2099, 1, 3))], other)
+        with self.assertRaises(UniqueViolation):
+            load_day(self.db, other, self.day)
+        self.assert_empty()
+        self.assertEqual(self.outcomes(), ["conflict"])
+
+    def test_empty_day_is_distinct_from_a_skipped_attempt(self):
+        (self.directory / f"{self.day}.csv").unlink()
+        self.manifest.write_text(
+            "date,file,row_count,signed_gbp,sha256\n2099-01-02,,0,0,\n", encoding="utf-8"
+        )
+        self.assertEqual(load_day(self.db, self.directory, self.day), 0)
+        self.assertIsNone(load_day(self.db, self.directory, self.day))
+        self.assertEqual(self.outcomes(), ["loaded", "skipped"])

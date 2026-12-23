@@ -56,7 +56,9 @@ uv --no-config pip install --default-index https://pypi.org/simple --python .ven
 .\.venv\Scripts\python.exe load_delivery.py --deliveries C:/data/retail-daily --date 2010-12-03
 ```
 
-The loader creates the raw tables on first use, including on an existing PostgreSQL volume. Each date runs in one transaction. PostgreSQL receives the CSV through COPY into a temporary table. The loader checks the bytes sent against the manifest checksum and verifies row count, signed GBP and invoice dates before committing. Empty days get a delivery record with zero lines. An already loaded date or source row causes the transaction to fail.
+The loader creates the raw tables on first use, including on an existing PostgreSQL volume. Each date runs in one transaction. PostgreSQL receives the CSV through COPY into a temporary table. The loader checks the bytes sent against the manifest checksum and verifies row count, signed GBP and invoice dates before committing. Empty days get a delivery record with zero lines. Replaying the same date with matching payload checksum, version, sequence, simulated receipt time and totals skips the insert. Changed metadata or a different payload for an existing date raises a conflict. The workbook fingerprint, sheet name and Excel row together identify a source line across deliveries.
+
+The loader records each completed attempt in `raw.delivery_attempts` as `loaded`, `skipped`, `conflict` or `failed`. A savepoint lets PostgreSQL roll back invalid input while retaining the outcome and error type. A lost database connection or process termination before commit can leave no attempt record. Existing deliveries remain valid without a historical attempt entry.
 
 Run the database integration tests with the service running. Each test rolls back its fixture data.
 

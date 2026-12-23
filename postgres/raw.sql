@@ -27,3 +27,11 @@ CREATE TABLE IF NOT EXISTS raw.invoice_lines (
 
 CREATE INDEX IF NOT EXISTS invoice_lines_delivery_date_idx
     ON raw.invoice_lines (delivery_date);
+
+CREATE TABLE IF NOT EXISTS raw.delivery_attempts (
+    attempt_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    delivery_date date NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    outcome text NOT NULL CHECK (outcome IN ('loaded', 'skipped', 'conflict', 'failed')),
+    error_type text
+);
