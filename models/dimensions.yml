@@ -10,3 +10,15 @@ models:
     columns:
       - name: customer_key
         data_tests: [unique, not_null]
+  - name: dim_product
+    description: One row per observed stock code with a traceable display label.
+    columns:
+      - name: stock_code
+        data_tests: [unique, not_null]
+      - name: display_label
+        data_tests: [not_null]
+  - name: dim_country
+    description: Distinct country values recorded on postings.
+    columns:
+      - name: country
+        data_tests: [unique, not_null]

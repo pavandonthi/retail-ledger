@@ -85,9 +85,9 @@ PostgreSQL already enforces types at ingestion. The model preserves the input va
 
 The fixture expects a clean build followed by two dbt test failures for invalid input. The Python test checks the failure names and affected rows, then removes its temporary schema.
 
-## Date and customer dimensions
+## Reporting dimensions
 
-Running `python run_dbt.py` builds two views in the marts schema.
+Running `python run_dbt.py` builds four views in the marts schema.
 The date dimension covers every day from the first posting to the last,
 including days with no activity. Weeks start on Monday.
 
@@ -96,3 +96,14 @@ Use the dbt macro `{{ customer_key('p.customer_id') }}` to join postings.
 Known keys start with `customer:`. Missing and blank IDs share one
 `unknown` member so reports retain their amounts. This shared key cannot
 identify a buyer or link a credit to an earlier purchase.
+
+Join `dim_product` on the exact stock code, including administrative codes.
+The display label uses the latest nonblank description across loaded postings,
+falling back to the code when none exists. Ties use workbook checksum, sheet
+name and Excel row in ascending order. The selected row and timestamp are
+recorded so the label can be traced. Use the original posting description
+when reporting what appeared on an invoice.
+
+Join `dim_country` on the country recorded on each posting. A customer can
+appear in several countries, so assigning one country to a customer would
+misstate earlier transactions.
