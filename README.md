@@ -10,3 +10,15 @@ Create a local environment with an installed Python 3.12 interpreter.
 uv venv --python 3.12 --no-python-downloads .venv
 .\.venv\Scripts\python.exe --version
 ```
+
+## Build daily deliveries
+
+After following the [source setup](docs/source-contract.md), choose a new output directory outside the checkout.
+
+```powershell
+.\.venv\Scripts\python.exe build_deliveries.py --archive C:/data/online-retail-ii.zip --output C:/data/retail-daily
+```
+
+Each populated invoice date gets one UTF-8 CSV with the original sheet and row references. Dates shared by both sheets include both sets of rows. The calendar in `manifest.csv` records each file's SHA-256, data row count and signed GBP amount. Dates without activity have zero totals and blank file and checksum fields.
+
+The directory appears after the complete workbook has been processed. Existing deliveries are protected from overwrites.
